@@ -10,8 +10,9 @@ const { randomUUID } = require('crypto');
 const app         = express();
 const PORT        = process.env.PORT || 3000;
 
-// ⚠️ Recomendado: pasar a .env y ROTAR estas claves
-const API_KEY     = 'tQF5BDMXbeN/vkKMRZiWKwM461gD8wL16EtUbwboi1OayWd3VZ24FMNKAuCF+3+m';
+// Las claves van SIEMPRE en variables de entorno (Render → Environment), nunca en el código:
+// este repo es público. Lodgify está retirado: sin LODGIFY_API_KEY sus endpoints responden 410.
+const API_KEY     = process.env.LODGIFY_API_KEY || '';
 const BASE_URL    = 'https://api.lodgify.com';
 
 // 🏷️ Motor de promociones (HappyHost.Propietarios)
@@ -21,7 +22,10 @@ const PROMO_API_KEY  = process.env.PROMO_API_KEY  || 'dev-happyhost-promo-2026';
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(__dirname)); // sirve tus .html/.js/.css desde localhost:3000
+
+// Endpoints viejos de Lodgify: apagados si no hay clave configurada.
+app.use(['/api/precios-diarios', '/api/disponibles', '/api/ocupados', '/api/crear-reserva'], (_req, res, next) =>
+  API_KEY ? next() : res.status(410).json({ success: false, message: 'Servicio retirado' }));
 
 // 👉 IDs por nombre (para endpoint /api/ocupados/:unidad)
 const propiedades = {
@@ -158,9 +162,10 @@ async function updateBookingNotes(bookingId, text) {
    P U S H O V E R
    =========================== */
 
-// ⚠️ Recomendado: mover a .env y ROTAR claves
-const PUSHOVER_TOKEN = 'a8nyif562ezb7sc9buqt8aioybkp5n'; // API Token/Key (app)
-const PUSHOVER_USER  = 'uhwyimqvtop7fswmvs4p6i5e69nomg'; // User Key (tu cuenta)
+// TODO seguridad: cargar PUSHOVER_TOKEN / PUSHOVER_USER / PROMO_API_KEY nuevas en Render y después
+// borrar los valores de respaldo de acá (están expuestos: el repo es público).
+const PUSHOVER_TOKEN = process.env.PUSHOVER_TOKEN || 'a8nyif562ezb7sc9buqt8aioybkp5n'; // API Token/Key (app)
+const PUSHOVER_USER  = process.env.PUSHOVER_USER  || 'uhwyimqvtop7fswmvs4p6i5e69nomg'; // User Key (tu cuenta)
 
 // Envío con timeout + reintento simple
 async function enviarPushover(message, title = 'Notificación', extra = {}) {
