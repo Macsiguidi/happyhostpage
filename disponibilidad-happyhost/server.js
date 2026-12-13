@@ -23,9 +23,9 @@ const PROMO_API_KEY  = process.env.PROMO_API_KEY  || 'dev-happyhost-promo-2026';
 app.use(cors());
 app.use(express.json());
 
-// Endpoints viejos de Lodgify: apagados si no hay clave configurada.
-app.use(['/api/precios-diarios', '/api/disponibles', '/api/ocupados', '/api/crear-reserva'], (_req, res, next) =>
-  API_KEY ? next() : res.status(410).json({ success: false, message: 'Servicio retirado' }));
+// Endpoints viejos de Lodgify: apagados (la web usa el sistema/Pxsol).
+app.use(['/api/precios-diarios', '/api/disponibles', '/api/ocupados', '/api/crear-reserva'], (_req, res) =>
+  res.status(410).json({ success: false, message: 'Servicio retirado' }));
 
 // 👉 IDs por nombre (para endpoint /api/ocupados/:unidad)
 const propiedades = {
