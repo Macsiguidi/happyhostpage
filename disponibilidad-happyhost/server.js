@@ -200,40 +200,20 @@ async function enviarPushover(message, title = 'Notificación', extra = {}) {
   }
 }
 
-// Notificación manual (si querés llamarla desde el front)
-app.post('/notificar-reserva', async (req, res) => {
-  try {
-    const {
-      nombre, telefono, email, comentarios,
-      checkin, checkout, huespedes,
-      propiedad, total, senia, cupon
-    } = req.body;
-
-    const mensaje = `Nueva reserva:
-🏡 Propiedad: ${propiedad}
-👤 Nombre: ${nombre}
-📧 Email: ${email}
-📱 Teléfono: ${telefono}
-💬 Comentarios: ${comentarios || 'Ninguno'}
-📅 Check-in: ${checkin}
-📅 Check-out: ${checkout}
-👥 Huéspedes: ${huespedes}
-💲 Total: ${total}
-💲 Seña: ${senia}
-🎟️ ${cupon || 'Sin cupón'}`;
-
-    await enviarPushover(mensaje, '🟢 Nueva reserva');
-    res.send({ status: 'Notificación enviada' });
-  } catch (error) {
-    console.error(error.response?.data || error.message);
-    res.status(500).send({ status: 'Error', error: error.message });
-  }
-});
-
 // Formulario de propietarios
+// Como mucho 20 consultas por hora en total: frena a quien quiera llenar de avisos falsos.
+let _consultas = [];
 app.post('/enviar-formulario-propietario', async (req, res) => {
   try {
-    const { nombre, email, telefono, dia, hora, plan, mensaje } = req.body;
+    _consultas = _consultas.filter(t => Date.now() - t < 3600000);
+    if (_consultas.length >= 20) return res.status(429).send({ status: 'Demasiadas consultas' });
+    _consultas.push(Date.now());
+
+    const corto = (v, max = 120) => String(v ?? '').slice(0, max);
+    const b = req.body || {};
+    const [nombre, email, telefono, dia, hora, plan] =
+      [b.nombre, b.email, b.telefono, b.dia, b.hora, b.plan].map(v => corto(v));
+    const mensaje = corto(b.mensaje, 600);
 
     const contenido = `Nuevo contacto de propietario:
 👤 Nombre: ${nombre}
@@ -250,12 +230,6 @@ app.post('/enviar-formulario-propietario', async (req, res) => {
     console.error(error.response?.data || error.message);
     res.status(500).send({ status: 'Error', error: error.message });
   }
-});
-
-// Test rápido para confirmar que Pushover está OK
-app.get('/test-pushover', async (_req, res) => {
-  await enviarPushover('🔔 Prueba de Pushover desde el servidor', 'Test Pushover');
-  res.json({ ok: true });
 });
 
 // 💱 REGLAS DE MONEDA — proxy al backend .NET con caché en memoria
@@ -822,7 +796,7 @@ function familyInt(name) {
    =========================== */
 app.get('/p/:slug', async (req, res) => {
   const slug = (req.params.slug || '').toLowerCase().trim();
-  if (!slug) return res.redirect('https://www.happyhostpatagonia.com.ar');
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return res.redirect('https://www.happyhostpatagonia.com.ar');
 
   const SITE = 'https://www.happyhostpatagonia.com.ar';
   const destino = `${SITE}/unidad.html?slug=${slug}`;
@@ -849,6 +823,10 @@ app.get('/p/:slug', async (req, res) => {
   } catch (e) {
     console.warn(`/p/${slug}: no se pudo obtener datos de la propiedad:`, e.message);
   }
+
+  // Todo lo que entra al HTML va escapado.
+  const esc = v => String(v).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  nombre = esc(nombre); desc = esc(desc); imagen = esc(imagen);
 
   const title    = `${nombre} · Villa La Angostura | Happy Host`;
   const ogDesc   = desc || `${nombre} en Villa La Angostura, Patagonia Argentina.`;
